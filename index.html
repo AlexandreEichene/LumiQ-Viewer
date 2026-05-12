@@ -447,20 +447,36 @@ async function showDataset(dataset) {
     const grid = document.createElement('div');
     grid.className = 'grid';
 
-    for (const { name: slideName, handle: slideHandle } of slides) {
+    const slideData = await Promise.all(slides.map(async ({ name: slideName, handle: slideHandle }) => {
         const allWells = (await listSubdirs(slideHandle)).map(w => w.name);
-        const wells10  = allWells.slice(0, 10);
-        const svgId    = `sv_${CSS.escape(dataset)}_${CSS.escape(slideName)}`;
+        return { slideName, allWells };
+    }));
+
+    const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            observer.unobserve(entry.target);
+            const { ds, sl, wells, svgId } = entry.target.dataset;
+            loadPlateThumbs(ds, sl, JSON.parse(wells), svgId);
+        }
+    }, { rootMargin: '200px' });
+
+    for (const { slideName, allWells } of slideData) {
+        const wells10 = allWells.slice(0, 10);
+        const svgId   = `sv_${CSS.escape(dataset)}_${CSS.escape(slideName)}`;
 
         const card = document.createElement('div');
         card.className = 'card';
+        card.dataset.ds    = dataset;
+        card.dataset.sl    = slideName;
+        card.dataset.wells = JSON.stringify(wells10);
+        card.dataset.svgId = svgId;
         card.innerHTML = `
             ${buildPlateSVG(slideName, wells10, svgId)}
             <div class="label">Slide ${esc(slideName)}<div class="sub">${allWells.length} well(s)</div></div>`;
         card.addEventListener('click', () => showSlide(dataset, slideName));
         grid.appendChild(card);
-
-        loadPlateThumbs(dataset, slideName, wells10, svgId);
+        observer.observe(card);
     }
     content.appendChild(grid);
 }
