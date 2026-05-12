@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BigMat Viewer</title>
+<style>
+:root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface-2: #21262d;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+}
+
+/* Landing */
+#landing {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    gap: 20px;
+    padding: 24px;
+    text-align: center;
+}
+#landing h1 { font-size: 32px; margin: 0; font-weight: 700; }
+#landing p { color: var(--muted); margin: 0; max-width: 420px; line-height: 1.6; }
+.btn-primary {
+    background: var(--accent);
+    color: #0d1117;
+    border: none;
+    border-radius: 6px;
+    padding: 12px 28px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s;
+}
+.btn-primary:hover { opacity: 0.85; }
+.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+.warning { color: #f0883e; font-size: 13px; background: rgba(240,136,62,0.1); border: 1px solid rgba(240,136,62,0.3); border-radius: 6px; padding: 10px 16px; }
+
+/* App shell */
+#app-shell { display: none; }
+header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    position: sticky; top: 0; z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.header-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.crumbs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.crumbs a { color: var(--accent); text-decoration: none; cursor: pointer; }
+.crumbs a:hover { text-decoration: underline; }
+.crumbs .sep { color: var(--muted); }
+h1 { font-size: 20px; margin: 0; font-weight: 600; }
+.subtitle { color: var(--muted); font-size: 13px; }
+.btn-small {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.btn-small:hover { color: var(--text); border-color: var(--accent); }
+
+main { padding: 24px; }
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 16px;
+}
+.well-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+}
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: pointer;
+    color: inherit;
+    display: block;
+    transition: transform 0.12s, border-color 0.12s;
+}
+.card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.thumb {
+    width: 100%; aspect-ratio: 1;
+    background: var(--surface-2);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb .icon { font-size: 42px; color: var(--muted); }
+.label { padding: 12px 14px; font-size: 14px; font-weight: 500; }
+.label .sub { color: var(--muted); font-size: 12px; font-weight: normal; margin-top: 2px; }
+.empty { color: var(--muted); padding: 60px 20px; text-align: center; font-size: 14px; }
+.loading { color: var(--muted); padding: 60px 20px; text-align: center; font-size: 14px; }
+
+/* Modal */
+.modal {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.94);
+    display: none;
+    z-index: 100;
+    overflow: hidden;
+}
+.modal.show { display: block; }
+.modal-img-wrap { position: absolute; inset: 0; overflow: hidden; }
+.modal img {
+    position: absolute; left: 0; top: 0;
+    transform-origin: 0 0;
+    cursor: zoom-in;
+    user-select: none;
+    -webkit-user-drag: none;
+    transition: filter 0.4s ease;
+}
+.minimap {
+    position: fixed; bottom: 56px; right: 16px;
+    border: 1px solid var(--border); border-radius: 6px;
+    overflow: hidden; opacity: 0;
+    transition: opacity 0.2s;
+    background: var(--surface-2);
+    cursor: crosshair; z-index: 110;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+}
+.minimap.show { opacity: 0.9; }
+.minimap img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.minimap-rect {
+    position: absolute;
+    border: 2px solid var(--accent);
+    background: rgba(88,166,255,0.15);
+    pointer-events: none;
+}
+.minimap-hint {
+    position: fixed; bottom: 16px; right: 16px;
+    color: var(--muted); font-size: 11px;
+    opacity: 0; transition: opacity 0.2s; pointer-events: none;
+}
+.minimap.show ~ .minimap-hint { opacity: 1; }
+.modal .close {
+    position: fixed; top: 12px; right: 16px; z-index: 120;
+    background: rgba(0,0,0,0.5); border: 1px solid var(--border);
+    color: white; font-size: 22px;
+    width: 40px; height: 40px; border-radius: 50%;
+    cursor: pointer; line-height: 1;
+}
+.modal .meta {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 120;
+    color: white; font-size: 13px;
+    background: rgba(0,0,0,0.7); padding: 6px 14px; border-radius: 4px;
+    border: 1px solid var(--border);
+    white-space: nowrap;
+}
+.modal .nav {
+    position: fixed; top: 50%; transform: translateY(-50%); z-index: 120;
+    background: rgba(0,0,0,0.5); border: 1px solid var(--border); color: white;
+    font-size: 22px; padding: 12px 14px; cursor: pointer; border-radius: 4px;
+}
+.modal .nav:hover { background: rgba(0,0,0,0.8); }
+.modal .prev { left: 16px; }
+.modal .next { right: 16px; }
+.img-controls {
+    position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 120;
+    display: flex; gap: 14px; align-items: center;
+    background: rgba(0,0,0,0.65); border: 1px solid var(--border);
+    padding: 5px 16px; border-radius: 20px;
+    font-size: 12px; color: var(--muted);
+    opacity: 0.5; transition: opacity 0.15s;
+}
+.img-controls:hover { opacity: 1; }
+.img-controls label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.img-controls input[type=range] { width: 80px; accent-color: var(--accent); cursor: pointer; }
+.img-controls button {
+    background: none; border: 1px solid var(--border); color: var(--muted);
+    border-radius: 4px; padding: 1px 7px; cursor: pointer; font-size: 13px;
+}
+.img-controls button:hover { color: white; border-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- Landing -->
+<div id="landing">
+    <h1>BigMat Viewer</h1>
+    <p>Browse bigmat.jpg images in a dataset / slide / well folder structure.<br>
+       Your files stay on your computer — nothing is uploaded.</p>
+    <button class="btn-primary" id="btnSelect">Select Root Folder</button>
+    <p id="browserWarning" class="warning" style="display:none">
+        Your browser does not support the File System Access API.<br>
+        Please use <strong>Chrome</strong> or <strong>Edge</strong>.
+    </p>
+</div>
+
+<!-- App shell -->
+<div id="app-shell">
+    <header>
+        <div class="header-row">
+            <div>
+                <div class="crumbs" id="crumbs"></div>
+                <h1 id="pageTitle"></h1>
+                <div class="subtitle" id="pageSubtitle"></div>
+            </div>
+            <button class="btn-small" id="btnChange">Change Folder</button>
+        </div>
+    </header>
+    <main id="content"></main>
+</div>
+
+<!-- Modal viewer -->
+<div class="modal" id="modal">
+    <button class="close" id="modalClose" title="Close (Esc)">×</button>
+    <button class="nav prev" id="modalPrev" title="Previous (←)">‹</button>
+    <div class="modal-img-wrap" id="modalWrap">
+        <img id="modalImg" src="" alt="">
+    </div>
+    <button class="nav next" id="modalNext" title="Next (→)">›</button>
+    <div class="meta" id="modalMeta"></div>
+    <div class="minimap" id="minimap">
+        <img id="minimapImg" src="" alt="">
+        <div class="minimap-rect" id="minimapRect"></div>
+    </div>
+    <div class="minimap-hint">scroll·wheel zoom · drag to pan</div>
+    <div class="img-controls">
+        <label>Brightness <input type="range" id="slBright" min="10" max="300" step="5" value="100"></label>
+        <label>Contrast   <input type="range" id="slContrast" min="10" max="300" step="5" value="100"></label>
+        <button id="btnResetFilters" title="Reset">↺</button>
+    </div>
+</div>
+
+<script>
+'use strict';
+
+// ── State ──────────────────────────────────────────────────────────────────
+let rootHandle     = null;
+const thumbCache   = new Map(); // `ds__sl__well` → data URL
+const dirCache     = new Map(); // path key → FileSystemDirectoryHandle
+
+// Modal state
+let modalWells   = [];
+let modalDataset = '';
+let modalSlide   = '';
+let modalIdx     = -1;
+let loadId       = 0;
+let currentBlob  = null; // active blob URL for full image
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+if (!('showDirectoryPicker' in window)) {
+    document.getElementById('browserWarning').style.display = '';
+    document.getElementById('btnSelect').disabled = true;
+}
+
+document.getElementById('btnSelect').addEventListener('click', pickFolder);
+document.getElementById('btnChange').addEventListener('click', pickFolder);
+
+async function pickFolder() {
+    try {
+        rootHandle = await window.showDirectoryPicker({ mode: 'read' });
+    } catch (e) {
+        if (e.name !== 'AbortError') console.error(e);
+        return;
+    }
+    dirCache.clear();
+    thumbCache.clear();
+    dirCache.set('', rootHandle);
+    document.getElementById('landing').style.display = 'none';
+    document.getElementById('app-shell').style.display = '';
+    showHome();
+}
+
+// ── File system helpers ────────────────────────────────────────────────────
+
+async function listSubdirs(dirHandle) {
+    const dirs = [];
+    for await (const [name, handle] of dirHandle.entries()) {
+        if (handle.kind === 'directory' && !name.startsWith('.'))
+            dirs.push({ name, handle });
+    }
+    dirs.sort((a, b) => {
+        const na = parseInt(a.name), nb = parseInt(b.name);
+        if (!isNaN(na) && !isNaN(nb)) return na - nb;
+        return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    });
+    return dirs;
+}
+
+async function findBigmat(wellHandle) {
+    for await (const [name, handle] of wellHandle.entries()) {
+        if (handle.kind === 'file' && name.toLowerCase() === 'bigmat.jpg')
+            return handle;
+    }
+    return null;
+}
+
+async function getDirHandle(dataset = '', slide = '', well = '') {
+    const key = [dataset, slide, well].filter(Boolean).join('/');
+    if (dirCache.has(key)) return dirCache.get(key);
+    const parts = [dataset, slide, well].filter(Boolean);
+    let cur = rootHandle;
+    for (const p of parts) cur = await cur.getDirectoryHandle(p);
+    dirCache.set(key, cur);
+    return cur;
+}
+
+// ── Thumbnail generation (browser Canvas) ─────────────────────────────────
+
+async function makeThumbnail(fileHandle, maxSize = 512) {
+    const file   = await fileHandle.getFile();
+    const bitmap = await createImageBitmap(file);
+    const ratio  = Math.min(maxSize / bitmap.width, maxSize / bitmap.height, 1);
+    const canvas = document.createElement('canvas');
+    canvas.width  = Math.round(bitmap.width  * ratio);
+    canvas.height = Math.round(bitmap.height * ratio);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+async function getThumbnail(dataset, slide, well) {
+    const key = `${dataset}__${slide}__${well}`;
+    if (thumbCache.has(key)) return thumbCache.get(key);
+    try {
+        const wellDir = await getDirHandle(dataset, slide, well);
+        const fh = await findBigmat(wellDir);
+        if (!fh) return null;
+        const url = await makeThumbnail(fh);
+        thumbCache.set(key, url);
+        return url;
+    } catch { return null; }
+}
+
+async function getFullBlobUrl(dataset, slide, well) {
+    try {
+        const wellDir = await getDirHandle(dataset, slide, well);
+        const fh = await findBigmat(wellDir);
+        if (!fh) return null;
+        return URL.createObjectURL(await fh.getFile());
+    } catch { return null; }
+}
+
+function revokeBlob() {
+    if (currentBlob) { URL.revokeObjectURL(currentBlob); currentBlob = null; }
+}
+
+// ── Utilities ──────────────────────────────────────────────────────────────
+
+function esc(s) {
+    return String(s)
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function setCrumbs(items) {
+    const el = document.getElementById('crumbs');
+    el.innerHTML = '';
+    items.forEach((item, i) => {
+        if (i > 0) { const sep = document.createElement('span'); sep.className = 'sep'; sep.textContent = '/'; el.appendChild(sep); }
+        if (item.onclick) {
+            const a = document.createElement('a');
+            a.textContent = item.label;
+            a.addEventListener('click', item.onclick);
+            el.appendChild(a);
+        } else {
+            const s = document.createElement('span');
+            s.textContent = item.label;
+            el.appendChild(s);
+        }
+    });
+}
+
+// ── Views ──────────────────────────────────────────────────────────────────
+
+async function showHome() {
+    document.getElementById('pageTitle').textContent    = 'BigMat Viewer';
+    document.getElementById('pageSubtitle').textContent = rootHandle.name;
+    setCrumbs([{ label: 'Datasets' }]);
+
+    const content = document.getElementById('content');
+    content.innerHTML = '<div class="loading">Loading datasets…</div>';
+
+    const datasets = await listSubdirs(rootHandle);
+    if (!datasets.length) {
+        content.innerHTML = '<div class="empty">No dataset folders found.</div>';
+        return;
+    }
+
+    const items = await Promise.all(datasets.map(async ({ name, handle }) => ({
+        name,
+        slideCount: (await listSubdirs(handle)).length,
+    })));
+
+    content.innerHTML = '';
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    items.forEach(({ name, slideCount }) => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+            <div class="thumb"><span class="icon">📁</span></div>
+            <div class="label">${esc(name)}<div class="sub">${slideCount} slide(s)</div></div>`;
+        card.addEventListener('click', () => showDataset(name));
+        grid.appendChild(card);
+    });
+    content.appendChild(grid);
+}
+
+async function showDataset(dataset) {
+    document.getElementById('pageTitle').textContent = dataset;
+    setCrumbs([
+        { label: 'Datasets', onclick: showHome },
+        { label: dataset },
+    ]);
+
+    const content = document.getElementById('content');
+    content.innerHTML = '<div class="loading">Loading slides…</div>';
+
+    const dsHandle = await getDirHandle(dataset);
+    const slides   = await listSubdirs(dsHandle);
+    document.getElementById('pageSubtitle').textContent = `${slides.length} slide(s)`;
+
+    if (!slides.length) {
+        content.innerHTML = '<div class="empty">No slides found.</div>';
+        return;
+    }
+
+    content.innerHTML = '';
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+
+    for (const { name: slideName, handle: slideHandle } of slides) {
+        const allWells = (await listSubdirs(slideHandle)).map(w => w.name);
+        const wells10  = allWells.slice(0, 10);
+        const svgId    = `sv_${CSS.escape(dataset)}_${CSS.escape(slideName)}`;
+
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+            ${buildPlateSVG(slideName, wells10, svgId)}
+            <div class="label">Slide ${esc(slideName)}<div class="sub">${allWells.length} well(s)</div></div>`;
+        card.addEventListener('click', () => showSlide(dataset, slideName));
+        grid.appendChild(card);
+
+        loadPlateThumbs(dataset, slideName, wells10, svgId);
+    }
+    content.appendChild(grid);
+}
+
+function buildPlateSVG(slideName, wells, svgId) {
+    const clips = Array.from({ length: 5 }, (_, i) => `
+        <clipPath id="${svgId}_ct${i}"><circle cx="${84 + i * 40}" cy="54"  r="18"/></clipPath>
+        <clipPath id="${svgId}_cb${i}"><circle cx="${84 + i * 40}" cy="120" r="18"/></clipPath>`
+    ).join('');
+
+    let cells = '';
+    for (let col = 0; col < 5; col++) {
+        const x  = 84 + col * 40;
+        const w0 = wells[col]     ?? '';
+        const w1 = wells[9 - col] ?? '';
+        cells += `
+        <circle cx="${x}" cy="54"  r="18" fill="#dde0ea" stroke="#9aa0b0" stroke-width="1"/>
+        <image  id="${svgId}_t${col}" x="${x - 18}" y="36"  width="36" height="36"
+                clip-path="url(#${svgId}_ct${col})" preserveAspectRatio="xMidYMid slice"/>
+        <text x="${x}" y="79"  font-family="sans-serif" font-size="9" fill="#444" text-anchor="middle">${esc(w0)}</text>
+        <circle cx="${x}" cy="120" r="18" fill="#dde0ea" stroke="#9aa0b0" stroke-width="1"/>
+        <image  id="${svgId}_b${col}" x="${x - 18}" y="102" width="36" height="36"
+                clip-path="url(#${svgId}_cb${col})" preserveAspectRatio="xMidYMid slice"/>
+        <text x="${x}" y="145" font-family="sans-serif" font-size="9" fill="#444" text-anchor="middle">${esc(w1)}</text>`;
+    }
+
+    return `<div class="thumb" style="background:#161b22">
+    <svg viewBox="0 0 300 172" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;display:block">
+      <defs>${clips}</defs>
+      <rect x="6" y="10" width="288" height="152" rx="9" fill="#c2c6d4" stroke="#9aa0b2" stroke-width="1.5"/>
+      <rect x="6" y="10" width="54"  height="152" rx="9" fill="#adb1c2"/>
+      <rect x="43" y="10" width="17" height="152" fill="#adb1c2"/>
+      <text x="33" y="86" font-family="monospace" font-size="15" fill="#44445a"
+            text-anchor="middle" dominant-baseline="central" font-weight="bold">${esc(slideName)}</text>
+      ${cells}
+      <text transform="translate(281,86) rotate(-90)" font-family="sans-serif" font-size="13"
+            font-weight="700" fill="#44445a" text-anchor="middle" dominant-baseline="central">rLKS</text>
+    </svg></div>`;
+}
+
+async function loadPlateThumbs(dataset, slide, wells, svgId) {
+    const load = async (well, elId) => {
+        if (!well) return;
+        const url = await getThumbnail(dataset, slide, well);
+        const el  = document.getElementById(elId);
+        if (el && url) el.setAttribute('href', url);
+    };
+    await Promise.allSettled(
+        Array.from({ length: 5 }, (_, col) => [
+            load(wells[col],     `${svgId}_t${col}`),
+            load(wells[9 - col], `${svgId}_b${col}`),
+        ]).flat()
+    );
+}
+
+async function showSlide(dataset, slide) {
+    document.getElementById('pageTitle').textContent = `Slide ${slide}`;
+    setCrumbs([
+        { label: 'Datasets',          onclick: showHome },
+        { label: dataset,             onclick: () => showDataset(dataset) },
+        { label: `Slide ${slide}` },
+    ]);
+
+    const content = document.getElementById('content');
+    content.innerHTML = '<div class="loading">Loading wells…</div>';
+
+    const slideHandle = await getDirHandle(dataset, slide);
+    const wellDirs    = await listSubdirs(slideHandle);
+
+    // Parallel check: keep only wells that have bigmat.jpg
+    const wellsWithImage = (await Promise.all(
+        wellDirs.map(async ({ name, handle }) => {
+            const fh = await findBigmat(handle);
+            return fh ? name : null;
+        })
+    )).filter(Boolean);
+
+    wellsWithImage.sort((a, b) => {
+        const na = parseInt(a), nb = parseInt(b);
+        if (!isNaN(na) && !isNaN(nb)) return na - nb;
+        return a.toLowerCase().localeCompare(b.toLowerCase());
+    });
+
+    modalWells   = wellsWithImage;
+    modalDataset = dataset;
+    modalSlide   = slide;
+
+    document.getElementById('pageSubtitle').textContent =
+        `${wellsWithImage.length} well(s) · click to zoom · scroll to zoom · drag to pan · ←/→ to navigate · Esc to close`;
+
+    if (!wellsWithImage.length) {
+        content.innerHTML = '<div class="empty">No <code>bigmat.jpg</code> files found in this slide.</div>';
+        return;
+    }
+
+    content.innerHTML = '';
+    const grid = document.createElement('div');
+    grid.className = 'well-grid';
+
+    wellsWithImage.forEach((well, idx) => {
+        const img  = document.createElement('img');
+        img.alt    = `Well ${well}`;
+        img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
+
+        const thumb = document.createElement('div');
+        thumb.className = 'thumb';
+        thumb.appendChild(img);
+
+        const label = document.createElement('div');
+        label.className = 'label';
+        label.textContent = `Well ${well}`;
+
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.appendChild(thumb);
+        card.appendChild(label);
+        card.addEventListener('click', () => openModal(idx));
+        grid.appendChild(card);
+
+        getThumbnail(dataset, slide, well).then(url => { if (url) img.src = url; });
+    });
+    content.appendChild(grid);
+}
+
+// ── Modal viewer ───────────────────────────────────────────────────────────
+
+let scale = 1, offsetX = 0, offsetY = 0, displayW = 0, displayH = 0;
+let dragState = null, didDrag = false, mmDrag = false;
+const MIN_SCALE = 1, MAX_SCALE = 12, ZOOM_STEP = 1.15, CLICK_ZOOM = 3, MINIMAP_MAX = 160;
+
+const modal      = document.getElementById('modal');
+const modalImg   = document.getElementById('modalImg');
+const mmEl       = document.getElementById('minimap');
+const mmImg      = document.getElementById('minimapImg');
+const mmRect     = document.getElementById('minimapRect');
+const metaEl     = document.getElementById('modalMeta');
+const slBright   = document.getElementById('slBright');
+const slContrast = document.getElementById('slContrast');
+
+document.getElementById('modalClose').addEventListener('click', closeModal);
+document.getElementById('modalPrev').addEventListener('click', e => { navigate(-1); e.stopPropagation(); });
+document.getElementById('modalNext').addEventListener('click', e => { navigate(1);  e.stopPropagation(); });
+
+slBright.addEventListener('input',   () => { if (modalImg.src) modalImg.style.filter = imgFilter(); });
+slContrast.addEventListener('input', () => { if (modalImg.src) modalImg.style.filter = imgFilter(); });
+document.getElementById('btnResetFilters').addEventListener('click', () => {
+    slBright.value = 100; slContrast.value = 100;
+    if (modalImg.src) modalImg.style.filter = imgFilter();
+});
+
+function imgFilter(loading = false) {
+    const b = slBright.value / 100, c = slContrast.value / 100;
+    return `brightness(${b}) contrast(${c})` + (loading ? ' blur(8px)' : '');
+}
+
+async function openModal(idx) {
+    modalIdx = idx;
+    modal.classList.add('show');
+    await showCurrent();
+}
+
+async function showCurrent() {
+    const myId = ++loadId;
+    const well  = modalWells[modalIdx];
+    const thumb = thumbCache.get(`${modalDataset}__${modalSlide}__${well}`) || '';
+
+    resetModalState();
+    modalImg.src         = thumb;
+    modalImg.style.filter = imgFilter(true);
+    mmImg.src            = thumb;
+    metaEl.textContent   = `${modalDataset} / Slide ${modalSlide} / Well ${well}  (${modalIdx + 1}/${modalWells.length}) — loading…`;
+
+    if (thumb) {
+        await decodeImg(modalImg);
+        if (myId === loadId) setupDisplay();
+    }
+
+    revokeBlob();
+    const blobUrl = await getFullBlobUrl(modalDataset, modalSlide, well);
+    if (myId !== loadId) { if (blobUrl) URL.revokeObjectURL(blobUrl); return; }
+
+    currentBlob           = blobUrl;
+    modalImg.src          = blobUrl;
+    modalImg.style.filter = imgFilter();
+    metaEl.textContent    = `${modalDataset} / Slide ${modalSlide} / Well ${well}  (${modalIdx + 1}/${modalWells.length})`;
+    await decodeImg(modalImg);
+    if (myId === loadId) setupDisplay();
+}
+
+function decodeImg(el) {
+    if (el.decode) return el.decode().catch(() => {});
+    return new Promise(res => {
+        if (el.complete) { res(); return; }
+        el.addEventListener('load',  res, { once: true });
+        el.addEventListener('error', res, { once: true });
+    });
+}
+
+function resetModalState() {
+    scale = 1; offsetX = 0; offsetY = 0; displayW = 0; displayH = 0;
+    modalImg.style.transform = ''; modalImg.style.width = ''; modalImg.style.height = '';
+    mmEl.classList.remove('show');
+}
+
+function setupDisplay() {
+    const vw = modal.clientWidth, vh = modal.clientHeight;
+    const iw = modalImg.naturalWidth, ih = modalImg.naturalHeight;
+    if (!iw || !ih) return;
+    const r = Math.min((vw - 48) / iw, (vh - 48) / ih);
+    displayW = iw * r; displayH = ih * r;
+    modalImg.style.width  = displayW + 'px';
+    modalImg.style.height = displayH + 'px';
+    if (displayW >= displayH) {
+        mmEl.style.width  = MINIMAP_MAX + 'px';
+        mmEl.style.height = Math.round(MINIMAP_MAX * displayH / displayW) + 'px';
+    } else {
+        mmEl.style.height = MINIMAP_MAX + 'px';
+        mmEl.style.width  = Math.round(MINIMAP_MAX * displayW / displayH) + 'px';
+    }
+    offsetX = (vw - displayW) / 2;
+    offsetY = (vh - displayH) / 2;
+    applyTransform();
+}
+
+function applyTransform() {
+    modalImg.style.transformOrigin = '0 0';
+    modalImg.style.transform = `translate(${offsetX}px,${offsetY}px) scale(${scale})`;
+    modalImg.style.cursor = scale > 1 ? 'grab' : 'zoom-in';
+    updateMinimap();
+}
+
+function clamp() {
+    const vw = modal.clientWidth, vh = modal.clientHeight, m = 80;
+    offsetX = Math.min(vw - m, Math.max(m - displayW * scale, offsetX));
+    offsetY = Math.min(vh - m, Math.max(m - displayH * scale, offsetY));
+}
+
+function zoomAt(cx, cy, newScale) {
+    newScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, newScale));
+    if (newScale === scale) return;
+    const ix = (cx - offsetX) / scale, iy = (cy - offsetY) / scale;
+    scale = newScale;
+    offsetX = cx - ix * scale; offsetY = cy - iy * scale;
+    if (scale <= MIN_SCALE) {
+        scale = 1;
+        offsetX = (modal.clientWidth  - displayW) / 2;
+        offsetY = (modal.clientHeight - displayH) / 2;
+    } else clamp();
+    applyTransform();
+}
+
+function updateMinimap() {
+    if (scale <= 1 || !displayW) { mmEl.classList.remove('show'); return; }
+    mmEl.classList.add('show');
+    const mw = mmEl.clientWidth, mh = mmEl.clientHeight;
+    const vw = modal.clientWidth,  vh = modal.clientHeight;
+    const visL = Math.max(0, -offsetX / scale);
+    const visT = Math.max(0, -offsetY / scale);
+    const visR = Math.min(displayW, (vw - offsetX) / scale);
+    const visB = Math.min(displayH, (vh - offsetY) / scale);
+    mmRect.style.left   = (visL / displayW * mw) + 'px';
+    mmRect.style.top    = (visT / displayH * mh) + 'px';
+    mmRect.style.width  = Math.max(4, (visR - visL) / displayW * mw) + 'px';
+    mmRect.style.height = Math.max(4, (visB - visT) / displayH * mh) + 'px';
+}
+
+modal.addEventListener('wheel', e => {
+    if (!modal.classList.contains('show') || !displayW) return;
+    e.preventDefault();
+    const r = modal.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, scale * (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP));
+}, { passive: false });
+
+modal.addEventListener('click', e => {
+    if (didDrag) return;
+    if (e.target.closest('.nav, .close, .minimap, .img-controls')) return;
+    if (!e.target.closest('#modalWrap')) { closeModal(); return; }
+    const r = modal.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, scale > 1 ? MIN_SCALE : CLICK_ZOOM);
+});
+
+modal.addEventListener('mousedown', e => {
+    if (!modal.classList.contains('show') || e.target.closest('.nav, .close, .minimap, .img-controls')) return;
+    dragState = { x: e.clientX, y: e.clientY, ox: offsetX, oy: offsetY };
+    didDrag = false;
+    e.preventDefault();
+});
+window.addEventListener('mousemove', e => {
+    if (dragState && displayW && scale > 1) {
+        const dx = e.clientX - dragState.x, dy = e.clientY - dragState.y;
+        if (!didDrag && Math.hypot(dx, dy) < 4) return;
+        didDrag = true;
+        offsetX = dragState.ox + dx; offsetY = dragState.oy + dy;
+        clamp(); applyTransform();
+    }
+    if (mmDrag) navigateByMinimap(e);
+});
+window.addEventListener('mouseup', () => {
+    dragState = null;
+    mmDrag = false;
+    setTimeout(() => { didDrag = false; }, 0);
+});
+
+let touches = null;
+modal.addEventListener('touchstart', e => {
+    if (e.touches.length !== 2) return;
+    e.preventDefault();
+    const t = e.touches;
+    touches = {
+        dist: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY),
+        cx: (t[0].clientX + t[1].clientX) / 2,
+        cy: (t[0].clientY + t[1].clientY) / 2,
+        s: scale,
+    };
+}, { passive: false });
+modal.addEventListener('touchmove', e => {
+    if (!touches || e.touches.length !== 2) return;
+    e.preventDefault();
+    const t = e.touches;
+    const dist = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const r = modal.getBoundingClientRect();
+    zoomAt(touches.cx - r.left, touches.cy - r.top, touches.s * dist / touches.dist);
+}, { passive: false });
+modal.addEventListener('touchend', () => { touches = null; });
+
+function navigateByMinimap(e) {
+    if (!displayW) return;
+    const r  = mmEl.getBoundingClientRect();
+    const mx = Math.max(0, Math.min(mmEl.clientWidth,  e.clientX - r.left));
+    const my = Math.max(0, Math.min(mmEl.clientHeight, e.clientY - r.top));
+    offsetX = modal.clientWidth  / 2 - (mx / mmEl.clientWidth)  * displayW * scale;
+    offsetY = modal.clientHeight / 2 - (my / mmEl.clientHeight) * displayH * scale;
+    clamp(); applyTransform();
+}
+mmEl.addEventListener('mousedown', e => { e.stopPropagation(); mmDrag = true; navigateByMinimap(e); });
+
+document.addEventListener('keydown', e => {
+    if (!modal.classList.contains('show')) return;
+    const cx = modal.clientWidth / 2, cy = modal.clientHeight / 2;
+    if      (e.key === 'Escape')                navigate(0, true);
+    else if (e.key === 'ArrowLeft')             navigate(-1);
+    else if (e.key === 'ArrowRight')            navigate(1);
+    else if (e.key === '+' || e.key === '=')    zoomAt(cx, cy, scale * ZOOM_STEP);
+    else if (e.key === '-')                     zoomAt(cx, cy, scale / ZOOM_STEP);
+    else if (e.key === '0')                     zoomAt(cx, cy, MIN_SCALE);
+});
+
+async function navigate(d, close = false) {
+    if (close) { closeModal(); return; }
+    modalIdx = (modalIdx + d + modalWells.length) % modalWells.length;
+    await showCurrent();
+}
+
+function closeModal() {
+    ++loadId;
+    revokeBlob();
+    modal.classList.remove('show');
+    resetModalState();
+    modalImg.src = ''; mmImg.src = '';
+}
+</script>
+</body>
+</html>
